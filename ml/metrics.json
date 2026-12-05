@@ -1,0 +1,10 @@
+{
+  "observations": 1275,
+  "regions": 344,
+  "flare_accuracy": 0.864,
+  "flare_roc_auc": 0.817,
+  "intensity_mae_log10": 0.263,
+  "intensity_r2": 0.171,
+  "timing_mae_hours": 0.74,
+  "timing_median_abs_error_hours": 0.74
+}

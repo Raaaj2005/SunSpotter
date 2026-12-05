@@ -1,0 +1,16 @@
+sunpy[net,map,timeseries]
+cdflib
+h5netcdf
+h5py
+astropy
+scikit-image
+scipy
+pandas
+numpy
+scikit-learn
+xgboost
+joblib
+requests
+fastapi
+uvicorn[standard]
+pydantic

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SunSpotter | Solar Flare Forecast</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root{--bg:#0b0e1a;--panel:#131829;--panel2:#1a2036;--border:#2a3250;--text:#e8ebf5;--muted:#8a92b2;
+        --orange:#ff7a3d;--red:#ff4d5e;--green:#3ddc97;--yellow:#ffcc4d;--blue:#6c8bff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',system-ui,sans-serif;background:radial-gradient(circle at 20% 0%,#161c33,var(--bg) 60%);color:var(--text);min-height:100vh}
+  header{padding:22px 32px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+  header h1{margin:0;font-size:22px}header h1 span{color:var(--orange)}
+  header p{margin:4px 0 0;color:var(--muted);font-size:13px}
+  .pill{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:12px;color:var(--green)}
+  main{padding:22px 32px;display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:20px}
+  .card h2{margin:0 0 12px;font-size:14px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:1px}
+  .full{grid-column:1/-1}
+  label{display:block;font-size:12px;color:var(--muted);margin:10px 0 4px}
+  input,select{width:100%;padding:9px 12px;background:var(--panel2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:14px}
+  button{margin-top:16px;width:100%;padding:11px;border:none;border-radius:8px;background:linear-gradient(135deg,var(--orange),var(--red));color:#fff;font-weight:600;font-size:14px;cursor:pointer}
+  .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .row:last-child{border-bottom:none}.row .val{font-weight:700}
+  .note{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+  .badge{padding:3px 10px;border-radius:20px;font-size:12px;font-weight:700}
+  .LOW{background:rgba(61,220,151,.15);color:var(--green)}.MODERATE{background:rgba(255,204,77,.15);color:var(--yellow)}
+  .HIGH{background:rgba(255,122,61,.15);color:var(--orange)}.SEVERE{background:rgba(255,77,94,.15);color:var(--red)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:600;padding:8px;border-bottom:1px solid var(--border)}
+  td{padding:8px;border-bottom:1px solid var(--border)}tr:hover{background:var(--panel2)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .metric{display:inline-block;margin:6px 18px 6px 0}.metric b{display:block;font-size:20px;color:var(--orange)}
+  .metric span{font-size:12px;color:var(--muted)}
+  canvas{max-height:260px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Sun<span>Spotter</span></h1><p>Will a solar flare start, how strong will it be, and when?</p></div>
+  <div class="pill" id="apistatus">connecting...</div>
+</header>
+<main>
+
+  <div class="card">
+    <h2>Forecast one sunspot</h2>
+    <label>Sunspot area (MSH)</label><input type="number" id="area" value="600" step="1">
+    <label>Magnetic complexity</label>
+    <select id="complexity">
+      <option value="0">Alpha</option><option value="1">Beta</option>
+      <option value="2">Beta-Gamma</option><option value="3" selected>Beta-Gamma-Delta</option>
+    </select>
+    <label>Total magnetic flux (units of 10^21 Mx)</label><input type="number" id="flux" value="40" step="0.01">
+    <label>24 h growth rate (%)</label><input type="number" id="growth" value="10" step="0.1">
+    <label>PIL gradient (G per pixel)</label><input type="number" id="pil" value="40" step="0.1">
+    <button id="run">Run forecast</button>
+    <div id="result" style="display:none;margin-top:16px">
+      <div class="row"><span>Chance of a flare (C1+) within 24 h</span><span class="val" id="r-prob"></span></div>
+      <div class="row"><span>Risk level</span><span class="val"><span class="badge" id="r-risk"></span></span></div>
+      <div class="row"><span>How strong: predicted peak class</span><span class="val" id="r-class"></span></div>
+      <div class="row"><span>Predicted peak X-ray flux</span><span class="val" id="r-flux"></span></div>
+      <div class="row"><span>When: hours until flare start</span><span class="val" id="r-hours"></span></div>
+      <div class="row"><span>Expected onset (if a flare occurs)</span><span class="val" id="r-onset"></span></div>
+      <div class="note">The timing and strength predictions are conditional: they describe the flare if one happens.
+      Read them together with the chance of a flare.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Model scores (held-out sunspots)</h2>
+    <div id="metrics" class="note">Loading...</div>
+    <h2 style="margin-top:18px">Live regions (scored now)</h2>
+    <button id="refresh" style="margin:0 0 10px;width:auto;padding:6px 12px;font-size:12px">Refresh</button>
+    <table>
+      <thead><tr><th>Region</th><th>Area</th><th>Class</th><th>Flare chance</th><th>Risk</th><th>Hours</th></tr></thead>
+      <tbody id="live"></tbody>
+    </table>
+  </div>
+
+  <div class="card full">
+    <h2>Historical trends</h2>
+    <div class="grid2">
+      <div><canvas id="scatter"></canvas></div>
+      <div><canvas id="bars"></canvas></div>
+    </div>
+  </div>
+
+</main>
+<script>
+const API = "http://127.0.0.1:8000";
+const CLASSES = ["Alpha","Beta","Beta-Gamma","Beta-Gamma-Delta"];
+
+async function status(){
+  try{ const r = await fetch(API + "/"); const j = await r.json();
+       document.getElementById("apistatus").textContent = "API connected"; }
+  catch(e){ document.getElementById("apistatus").textContent = "API not running"; }
+}
+
+document.getElementById("run").addEventListener("click", async () => {
+  const body = {
+    sunspot_area_msh: parseFloat(document.getElementById("area").value),
+    magnetic_complexity: parseInt(document.getElementById("complexity").value),
+    total_magnetic_flux: parseFloat(document.getElementById("flux").value),
+    growth_rate_24h_pct: parseFloat(document.getElementById("growth").value),
+    pil_gradient: parseFloat(document.getElementById("pil").value)
+  };
+  const res = await fetch(API + "/api/predict", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const d = await res.json();
+  if(!res.ok){ alert("Error: " + JSON.stringify(d.detail)); return; }
+  document.getElementById("r-prob").textContent = (d.flare_probability*100).toFixed(1) + "%";
+  const b = document.getElementById("r-risk"); b.textContent = d.risk_level; b.className = "badge " + d.risk_level;
+  document.getElementById("r-class").textContent = d.predicted_flare_class;
+  document.getElementById("r-flux").textContent = d.predicted_peak_flux_wm2.toExponential(2) + " W/m^2";
+  document.getElementById("r-hours").textContent = d.predicted_hours_to_flare.toFixed(1) + " h";
+  document.getElementById("r-onset").textContent = d.predicted_onset_utc;
+  document.getElementById("result").style.display = "block";
+});
+
+async function loadMetrics(){
+  const el = document.getElementById("metrics");
+  try{
+    const m = await (await fetch(API + "/api/metrics")).json();
+    el.innerHTML =
+      `<div class="metric"><b>${m.flare_roc_auc ?? "-"}</b><span>Flare ROC-AUC</span></div>` +
+      `<div class="metric"><b>${m.flare_accuracy ?? "-"}</b><span>Flare accuracy</span></div>` +
+      `<div class="metric"><b>${m.intensity_mae_log10 ?? "-"}</b><span>Intensity MAE (orders of magnitude)</span></div>` +
+      `<div class="metric"><b>${m.timing_mae_hours ?? "-"} h</b><span>Timing MAE</span></div>`;
+  }catch(e){ el.textContent = "Run step 4 to create the scores."; }
+}
+
+async function loadLive(){
+  const rows = await (await fetch(API + "/api/active-regions?n=6")).json();
+  const tb = document.getElementById("live"); tb.innerHTML = "";
+  rows.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${r.active_region_id}</td><td>${r.sunspot_area_msh.toFixed(0)}</td>
+      <td>${CLASSES[r.magnetic_complexity]}</td><td>${(r.flare_probability*100).toFixed(1)}%</td>
+      <td><span class="badge ${r.risk_level}">${r.risk_level}</span></td>
+      <td>${r.predicted_hours_to_flare.toFixed(1)}</td>`;
+    tb.appendChild(tr);
+  });
+}
+document.getElementById("refresh").addEventListener("click", loadLive);
+
+async function loadHistorical(){
+  const rows = await (await fetch(API + "/api/historical?limit=500")).json();
+  const flares = rows.filter(r => r.will_flare === 1);
+  const txt = {ticks:{color:"#8a92b2"}, grid:{color:"#2a3250"}};
+  new Chart(document.getElementById("scatter"), {
+    type:"scatter",
+    data:{datasets:[{label:"Flare-followed observations: area vs peak flux",
+      data: flares.map(r => ({x:r.sunspot_area_msh, y:r.log10_peak_flux})), backgroundColor:"#ff4d5e"}]},
+    options:{plugins:{legend:{labels:{color:"#8a92b2"}}},
+      scales:{x:{title:{display:true,text:"Sunspot area (MSH)",color:"#8a92b2"},...txt},
+              y:{title:{display:true,text:"log10 peak flux (W/m^2)",color:"#8a92b2"},...txt}}}
+  });
+  const counts = [0,1,2,3].map(c => rows.filter(r => r.magnetic_complexity === c && r.will_flare === 1).length);
+  const totals = [0,1,2,3].map(c => rows.filter(r => r.magnetic_complexity === c).length);
+  new Chart(document.getElementById("bars"), {
+    type:"bar",
+    data:{labels:CLASSES, datasets:[{label:"Share of observations followed by a flare (%)",
+      data: totals.map((t,i) => t ? +(100*counts[i]/t).toFixed(1) : 0), backgroundColor:"#ff7a3d"}]},
+    options:{plugins:{legend:{labels:{color:"#8a92b2"}}}, scales:{x:{...txt}, y:{...txt}}}
+  });
+}
+
+status(); loadMetrics(); loadLive(); loadHistorical();
+</script>
+</body>
+</html>
